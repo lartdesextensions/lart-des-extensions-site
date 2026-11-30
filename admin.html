@@ -449,6 +449,18 @@ tr:hover td{background:var(--cream);}
         <div class="cal-grid" id="admin-cal-grid"></div>
       </div>
 
+      <!-- Planning ouvert au fur et à mesure -->
+      <div class="form-card">
+        <div class="form-card-title">Ouverture du planning</div>
+        <div id="fen-etat" style="font-size:.85rem;font-weight:600;margin-bottom:10px;"></div>
+        <p style="font-size:.78rem;color:var(--taupe-dark);margin-bottom:14px;">Les clientes ne peuvent réserver en ligne que jusqu'à ce nombre de mois à l'avance. Le planning s'ouvre tout seul, jour après jour. Mets 0 pour tout ouvrir sans limite.</p>
+        <div style="display:flex;align-items:flex-end;gap:10px;">
+          <div class="field" style="margin:0;flex:0 0 140px;"><label>Mois à l'avance</label><input type="number" id="fen-mois" min="0" max="24" step="1"></div>
+          <button class="btn" style="width:auto;" onclick="saveFenetre()">Enregistrer</button>
+        </div>
+        <div id="fen-msg"></div>
+      </div>
+
       <!-- Fermeture aux nouvelles clientes -->
       <div class="form-card" id="nc-card">
         <div class="form-card-title">Nouvelles clientes</div>
@@ -1029,7 +1041,7 @@ function showSection(id) {
   if (id === 'bloques') loadBloques();
   if (id === 'attente') { loadAttente(); loadAttenteNC(); }
   if (id === 'annules') loadAnnules();
-  if (id === 'disponibilites') { renderAdminCal(); loadWeeklyHours(); loadBlocages(); loadFermetureNC(); }
+  if (id === 'disponibilites') { renderAdminCal(); loadWeeklyHours(); loadBlocages(); loadFermetureNC(); loadFenetre(); }
 }
 
 // ── INIT ──
@@ -3468,6 +3480,31 @@ async function saveWeeklyHours() {
   });
   await dbCall('settings', 'upsert', { payload: rows, onConflict: 'key' });
   showMsg('hours-msg', 'Horaires enregistrés.', true);
+}
+
+// ── OUVERTURE DU PLANNING (N mois à l'avance, 2 par défaut) ──
+function limiteFenetre(n) {
+  if (!(n > 0)) return null;
+  const t = new Date();
+  const c = new Date(t.getFullYear(), t.getMonth() + n, 1);
+  c.setDate(Math.min(t.getDate(), new Date(c.getFullYear(), c.getMonth() + 1, 0).getDate()));
+  return fmtDate(c);
+}
+async function loadFenetre() {
+  const { data } = await dbCall('settings', 'select', {});
+  const r = (data || []).find(x => x.key === 'resa_fenetre_mois');
+  const n = r && r.value !== '' ? Number(r.value) : 2;
+  document.getElementById('fen-mois').value = n;
+  const lim = limiteFenetre(n);
+  document.getElementById('fen-etat').textContent = lim
+    ? `📅 Aujourd'hui, les clientes peuvent réserver jusqu'au ${fmtDateFR(lim)}.`
+    : '📅 Planning ouvert sans limite.';
+}
+async function saveFenetre() {
+  const n = Math.max(0, Math.min(24, parseInt(document.getElementById('fen-mois').value, 10) || 0));
+  await dbCall('settings', 'upsert', { payload: [{ key: 'resa_fenetre_mois', value: String(n) }], onConflict: 'key' });
+  showMsg('fen-msg', 'Enregistré.', true);
+  loadFenetre();
 }
 
 // ── FERMETURE AUX NOUVELLES CLIENTES ──

@@ -78,6 +78,8 @@ async function creneauxLibres(db, dureeMin, jours) {
 
   const weekly = {};
   settings.rows.forEach(s => { weekly[s.key] = s.value; });
+  // Jours pas encore ouverts à la réservation : jamais proposés (liste d'attente comprise)
+  const limite = require('./fenetre').dateLimite(weekly.resa_fenetre_mois);
 
   const occupe = {};
   rdvs.rows.forEach(r => {
@@ -92,6 +94,7 @@ async function creneauxLibres(db, dureeMin, jours) {
   const out = {};
   for (let i = 1; i <= jours; i++) {
     const dateStr = dateParis(i);
+    if (limite && dateStr > limite) break;
     const [y, m, d] = dateStr.split('-').map(Number);
     const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
     const avail = findAvail(dispos.rows, dateStr);
@@ -99,6 +102,10 @@ async function creneauxLibres(db, dureeMin, jours) {
     const libres = computeDaySlots(dow, weekly, avail, occupe[dateStr] || [], Number(dureeMin) || 60);
     if (libres.length) out[dateStr] = libres;
   }
+  // Dernier jour réellement ouvert : les jours qui s'ouvrent ensuite au fil du
+  // temps ne doivent pas passer pour des « places libérées » (liste d'attente)
+  const finFenetre = dateParis(jours);
+  Object.defineProperty(out, '__fin', { value: limite && limite < finFenetre ? limite : finFenetre, enumerable: false });
   return out;
 }
 
@@ -135,7 +142,7 @@ function datesSouhaitees(entree) {
 
 // Photo du planning : les jours déjà connus comme libres pour cette cliente
 function photoPlanning(maintenant, fenetre) {
-  return JSON.stringify({ v: 2, fin: dateParis(fenetre), jours: Object.keys(maintenant).sort() });
+  return JSON.stringify({ v: 2, fin: maintenant.__fin || dateParis(fenetre), jours: Object.keys(maintenant).sort() });
 }
 
 // Jours devenus libres depuis la dernière photo (limités aux dates choisies).

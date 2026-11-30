@@ -1,6 +1,7 @@
 const { getDb } = require('./lib/turso');
 const { isAdmin } = require('./lib/auth');
 const { autorisee, CREATE_ATTENTE, MESSAGE_FERME } = require('./lib/carnet');
+const { limiteReservation } = require('./lib/fenetre');
 
 // Tables autorisées et leurs colonnes (anti-injection : rien d'autre n'est accepté)
 const TABLES = {
@@ -118,6 +119,11 @@ async function publicRequest(db, body) {
     const premiere = rows[0] || {};
     if (!(await autorisee(db, premiere.email, premiere.telephone))) {
       return json({ error: MESSAGE_FERME, code: 'nouvelles_clientes_fermees' }, 403);
+    }
+    // Planning pas encore ouvert au-delà de la limite (ex. 2 mois)
+    const limite = await limiteReservation(db);
+    if (limite && rows.some(r => r && String(r.date) > limite)) {
+      return json({ error: "Cette date n'est pas encore ouverte à la réservation." }, 400);
     }
     const inserted = [];
     for (const raw of rows) {
