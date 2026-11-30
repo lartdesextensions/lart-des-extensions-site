@@ -93,7 +93,7 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
         <div class="field"><label>Nom</label><input type="text" id="i-nom" autocomplete="family-name"></div>
       </div>
       <div class="field"><label>Email</label><input type="email" id="i-email" autocomplete="email"></div>
-      <div class="field"><label>Téléphone</label><input type="tel" id="i-tel" autocomplete="tel"></div>
+      <div class="field"><label>Téléphone</label><input type="tel" id="i-tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78"></div>
       <div class="field"><label>Mot de passe (8 caractères minimum)</label><div class="mdp"><input type="password" id="i-mdp" autocomplete="new-password"><button type="button" class="voir" onclick="voirMdp('i-mdp', this)">Afficher</button></div></div>
       <button class="btn" id="b-inscription" onclick="inscription()">Créer mon compte</button>
       <p class="note">Utilisez l'adresse email donnée lors de vos réservations : c'est elle qui permet de retrouver vos rendez-vous.</p>
@@ -121,6 +121,16 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
       <button class="link" style="margin:0;" onclick="deconnexion()">Se déconnecter</button>
     </div>
     <a href="prestations.html" class="btn btn-outline" style="text-align:center;text-decoration:none;">+ Prendre un nouveau rendez-vous</a>
+    <button class="link" onclick="document.getElementById('f-profil').classList.toggle('hidden')">Modifier mes coordonnées</button>
+    <div class="card hidden" id="f-profil" style="margin-top:12px;">
+      <div id="m-profil" class="msg"></div>
+      <div class="row2">
+        <div class="field"><label>Prénom</label><input type="text" id="p-prenom" autocomplete="given-name"></div>
+        <div class="field"><label>Nom</label><input type="text" id="p-nom" autocomplete="family-name"></div>
+      </div>
+      <div class="field"><label>Téléphone</label><input type="tel" id="p-tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78"></div>
+      <button class="btn" id="b-profil" onclick="enregistrerProfil()">Enregistrer</button>
+    </div>
     <div id="e-liste"><p class="empty">Chargement…</p></div>
   </div>
 
@@ -203,6 +213,26 @@ async function reinit() {
     afficherEspace();
   });
 }
+const telValide = t => /^\+?\d{9,15}$/.test(String(t || '').replace(/[\s.\-()]/g, ''));
+async function enregistrerProfil() {
+  await occupe('b-profil', async () => {
+    const s = lire();
+    const r = await api({ action: 'profil', prenom: val('p-prenom'), nom: val('p-nom'), telephone: val('p-tel') }, s && s.token);
+    if (!r.ok) return msg('m-profil', esc(r.data.error || 'Enregistrement impossible.'));
+    ecrire({ token: s.token, ...r.data.profil });
+    document.getElementById('e-bonjour').textContent = 'Bonjour ' + r.data.profil.prenom;
+    msg('m-profil', 'Coordonnées enregistrées.', 'ok');
+  });
+}
+function remplirProfil(p) {
+  document.getElementById('p-prenom').value = p.prenom || '';
+  document.getElementById('p-nom').value = p.nom || '';
+  document.getElementById('p-tel').value = telValide(p.telephone) ? p.telephone : '';
+  if (!telValide(p.telephone)) {
+    document.getElementById('f-profil').classList.remove('hidden');
+    msg('m-profil', 'Votre numéro de téléphone est manquant ou incorrect : merci de le corriger.');
+  }
+}
 function deconnexion() { ecrire(null); location.href = 'compte.html'; }
 
 async function afficherEspace() {
@@ -219,6 +249,7 @@ async function afficherEspace() {
     return msg('m-auth', esc(r.data.error || 'Reconnectez-vous.'));
   }
   ecrire({ token: s.token, ...r.data.profil });
+  remplirProfil(r.data.profil);
   rdvs = r.data.rdv || [];
   const liste = document.getElementById('e-liste');
   if (!rdvs.length) {

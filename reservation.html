@@ -1489,7 +1489,7 @@ handlePaymentReturn();
     const c = JSON.parse(localStorage.getItem('lart_cliente') || 'null');
     if (!c || !c.token) return;
     const remplir = (id, v) => { const el = document.getElementById(id); if (el && !el.value && v) el.value = v; };
-    remplir('f-prenom', c.prenom); remplir('f-nom', c.nom); remplir('f-email', c.email); remplir('f-tel', c.telephone);
+    remplir('f-prenom', c.prenom); remplir('f-nom', c.nom); remplir('f-email', c.email); if (/^\+?\d{9,15}$/.test(String(c.telephone || '').replace(/[\s.\-()]/g, ''))) remplir('f-tel', c.telephone);
     if (typeof checkForm === 'function') checkForm();
   } catch (e) {}
 })();

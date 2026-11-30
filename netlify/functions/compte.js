@@ -27,6 +27,8 @@ function json(body, statusCode = 200) {
 }
 function txt(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
 function emailOk(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
+// Un vrai numéro : chiffres (avec espaces, points, tirets, + éventuel), 9 à 15 chiffres
+function telOk(t) { const n = String(t).replace(/[\s.\-()]/g, ''); return /^\+?\d{9,15}$/.test(n); }
 function jeton() { return crypto.randomBytes(24).toString('hex'); }
 function hashJeton(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
 
@@ -183,6 +185,7 @@ exports.handler = async function (event) {
       const prenom = txt(b.prenom, 60), nom = txt(b.nom, 60), telephone = txt(b.telephone, 30);
       if (!prenom || !nom || !email || !telephone) return json({ error: 'Merci de remplir prénom, nom, email et téléphone.' }, 400);
       if (!emailOk(email)) return json({ error: 'Adresse email invalide.' }, 400);
+      if (!telOk(telephone)) return json({ error: 'Numéro de téléphone invalide (ex. : 06 12 34 56 78).' }, 400);
       if (!mdpValide(b.motdepasse)) return json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' }, 400);
 
       const exist = (await d.execute({ sql: 'SELECT * FROM comptes_clientes WHERE email = ?', args: [email] })).rows[0];
@@ -281,6 +284,7 @@ exports.handler = async function (event) {
       const c = await compteDeSession(event, d);
       if (!c) return json({ error: 'Session expirée, reconnectez-vous.' }, 401);
       const prenom = txt(b.prenom, 60) || c.prenom, nom = txt(b.nom, 60) || c.nom, telephone = txt(b.telephone, 30) || c.telephone;
+      if (!telOk(telephone)) return json({ error: 'Numéro de téléphone invalide (ex. : 06 12 34 56 78).' }, 400);
       await d.execute({ sql: 'UPDATE comptes_clientes SET prenom = ?, nom = ?, telephone = ? WHERE id = ?', args: [prenom, nom, telephone, c.id] });
       return json({ ok: true, profil: { prenom, nom, email: c.email, telephone } });
     }
