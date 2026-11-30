@@ -191,6 +191,10 @@ async function renvoyer(email) {
 async function inscription() {
   await occupe('b-inscription', async () => {
     const r = await api({ action: 'inscription', prenom: val('i-prenom'), nom: val('i-nom'), email: val('i-email'), telephone: val('i-tel'), motdepasse: document.getElementById('i-mdp').value });
+    if (r.data && r.data.code === 'nouvelles_clientes_fermees') {
+      const m = document.getElementById('m-auth'); m.className = 'msg ok';
+      return afficherAttenteNouvelles(m, r.data.error, { prenom: val('i-prenom'), nom: val('i-nom'), email: val('i-email'), telephone: val('i-tel') });
+    }
     if (!r.ok) return msg('m-auth', esc(r.data.error || 'Création impossible.'));
     onglet('connexion');
     document.getElementById('c-email').value = val('i-email');
@@ -233,6 +237,32 @@ function remplirProfil(p) {
     msg('m-profil', 'Votre numéro de téléphone est manquant ou incorrect : merci de le corriger.');
   }
 }
+// ── Fermeture aux nouvelles clientes : message + liste d'attente de réouverture ──
+function afficherAttenteNouvelles(boite, message, pre) {
+  pre = pre || {};
+  const e = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  boite.style.display = 'block';
+  boite.innerHTML = `<p style="margin:0 0 10px;font-weight:500;">${e(message)}</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <input id="an-prenom" placeholder="Prénom" value="${e(pre.prenom)}" style="padding:10px;border:1px solid #DDD0C0;border-radius:6px;font-family:inherit;">
+      <input id="an-nom" placeholder="Nom" value="${e(pre.nom)}" style="padding:10px;border:1px solid #DDD0C0;border-radius:6px;font-family:inherit;">
+      <input id="an-email" type="email" placeholder="Email" value="${e(pre.email)}" style="padding:10px;border:1px solid #DDD0C0;border-radius:6px;font-family:inherit;">
+      <input id="an-tel" type="tel" placeholder="Téléphone" value="${e(pre.telephone)}" style="padding:10px;border:1px solid #DDD0C0;border-radius:6px;font-family:inherit;">
+    </div>
+    <button type="button" id="an-btn" style="margin-top:10px;width:100%;padding:12px;border:none;border-radius:8px;background:#1F1F1F;color:#fff;font-family:inherit;font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;">M'inscrire sur la liste d'attente</button>
+    <p id="an-msg" style="margin:8px 0 0;"></p>`;
+  document.getElementById('an-btn').onclick = async () => {
+    const b = document.getElementById('an-btn'); b.disabled = true;
+    const v = id => document.getElementById(id).value.trim();
+    const res = await fetch('/.netlify/functions/nouvelles-clientes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'inscrire', prenom: v('an-prenom'), nom: v('an-nom'), email: v('an-email'), telephone: v('an-tel') }) });
+    const d = await res.json().catch(() => ({}));
+    b.disabled = false;
+    document.getElementById('an-msg').textContent = res.ok ? '✓ Vous êtes inscrite : nous vous préviendrons dès la reprise des nouvelles clientes.' : (d.error || 'Inscription impossible.');
+    if (res.ok) b.style.display = 'none';
+  };
+}
+
 function deconnexion() { ecrire(null); location.href = 'compte.html'; }
 
 async function afficherEspace() {

@@ -449,6 +449,22 @@ tr:hover td{background:var(--cream);}
         <div class="cal-grid" id="admin-cal-grid"></div>
       </div>
 
+      <!-- Fermeture aux nouvelles clientes -->
+      <div class="form-card" id="nc-card">
+        <div class="form-card-title">Nouvelles clientes</div>
+        <div id="nc-etat" style="font-size:.85rem;font-weight:600;margin-bottom:10px;"></div>
+        <p style="font-size:.78rem;color:var(--taupe-dark);margin-bottom:14px;">Pendant la période choisie, seules les clientes déjà dans ton carnet (reconnues par leur email ou leur téléphone) peuvent réserver en ligne et créer leur espace. Les nouvelles voient : « Pour le moment, le salon ne prend plus de nouvelles clientes » et peuvent s'inscrire sur une liste d'attente (visible dans Liste d'attente).</p>
+        <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;margin-bottom:12px;cursor:pointer;">
+          <input type="checkbox" id="nc-actif" style="width:18px;height:18px;"> Ne plus accepter de nouvelles clientes
+        </label>
+        <div class="field-row">
+          <div class="field"><label>Du</label><input type="date" id="nc-debut"></div>
+          <div class="field"><label>Au (vide = jusqu'à nouvel ordre)</label><input type="date" id="nc-fin"></div>
+        </div>
+        <button class="btn" onclick="saveFermetureNC()">Enregistrer</button>
+        <div id="nc-msg"></div>
+      </div>
+
       <!-- Fermeture par période -->
       <div class="form-card">
         <div class="form-card-title">Fermer une période</div>
@@ -605,6 +621,14 @@ tr:hover td{background:var(--cream);}
         <table>
           <thead><tr><th>Cliente</th><th>Prestation</th><th>Inscrite le</th><th>Statut</th><th>Actions</th></tr></thead>
           <tbody id="attente-tbody"><tr><td colspan="5" style="text-align:center;color:var(--taupe);padding:24px;">Chargement...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="content-title" style="font-size:1.2rem;margin-top:30px;">Nouvelles clientes en attente de réouverture</div>
+      <div class="content-sub">Inscrites pendant la fermeture aux nouvelles clientes, pour être prévenues quand tu reprends.</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Cliente</th><th>Contact</th><th>Inscrite le</th><th>Actions</th></tr></thead>
+          <tbody id="attente-nc-tbody"><tr><td colspan="4" style="text-align:center;color:var(--taupe);padding:24px;">Chargement...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -1003,9 +1027,9 @@ function showSection(id) {
   if (id === 'produits') { loadProduits(); loadVentesRecentes(); }
   if (id === 'clients') loadClients();
   if (id === 'bloques') loadBloques();
-  if (id === 'attente') loadAttente();
+  if (id === 'attente') { loadAttente(); loadAttenteNC(); }
   if (id === 'annules') loadAnnules();
-  if (id === 'disponibilites') { renderAdminCal(); loadWeeklyHours(); loadBlocages(); }
+  if (id === 'disponibilites') { renderAdminCal(); loadWeeklyHours(); loadBlocages(); loadFermetureNC(); }
 }
 
 // ── INIT ──
@@ -3145,6 +3169,25 @@ async function envoyerDispoAttente(id, btn) {
     loadAttente();
   }
 }
+async function loadAttenteNC() {
+  const tbody = document.getElementById('attente-nc-tbody');
+  let data = [];
+  try { ({ data } = await dbCall('attente_nouvelles', 'select', { order: [{ col: 'created_at', ascending: false }] })); } catch (e) {}
+  if (!data || !data.length) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--taupe);">Personne pour le moment.</td></tr>'; return; }
+  tbody.innerHTML = data.map(r => {
+    const tel = String(r.telephone || '').replace(/\s/g, '');
+    const d = r.created_at ? new Date(String(r.created_at).replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR') : '—';
+    return `<tr><td><strong>${escA(r.prenom)} ${escA(r.nom || '')}</strong></td>
+      <td style="font-size:.8rem;">${escA(r.email)}<br>${escA(r.telephone || '')}</td><td>${d}</td>
+      <td style="white-space:nowrap;">${tel ? `<a class="action-btn" href="tel:${escA(tel)}">📞</a> ` : ''}<a class="action-btn" href="mailto:${escA(r.email)}">✉️</a>
+      <button class="action-btn" onclick="deleteAttenteNC(${Number(r.id)})" title="Retirer">🗑</button></td></tr>`;
+  }).join('');
+}
+async function deleteAttenteNC(id) {
+  if (!confirm('Retirer cette personne de la liste ?')) return;
+  await dbCall('attente_nouvelles', 'delete', { filters: [{ col: 'id', op: 'eq', value: id }] });
+  loadAttenteNC();
+}
 async function setAttenteStatut(id, statut) {
   const payload = { statut };
   // Remise en attente : on repart de la situation actuelle du planning
@@ -3425,6 +3468,38 @@ async function saveWeeklyHours() {
   });
   await dbCall('settings', 'upsert', { payload: rows, onConflict: 'key' });
   showMsg('hours-msg', 'Horaires enregistrés.', true);
+}
+
+// ── FERMETURE AUX NOUVELLES CLIENTES ──
+function etatFermetureNC(actif, debut, fin) {
+  const auj = fmtDate(new Date());
+  const d = debut ? fmtDateFR(debut) : null, f = fin ? fmtDateFR(fin) : null;
+  if (!actif) return { txt: '🟢 Désactivé : tout le monde peut réserver.', c: 'var(--success)' };
+  if (fin && auj > fin) return { txt: `⚪ Période terminée (jusqu'au ${f}) : tout le monde peut réserver.`, c: 'var(--taupe-dark)' };
+  if (debut && auj < debut) return { txt: `🟠 Programmé : fermé aux nouvelles clientes à partir du ${d}${f ? ' jusqu\'au ' + f : ''}.`, c: '#E08A00' };
+  return { txt: `🔴 En cours : fermé aux nouvelles clientes${f ? ' jusqu\'au ' + f : ' jusqu\'à nouvel ordre'}.`, c: 'var(--error)' };
+}
+async function loadFermetureNC() {
+  const { data } = await dbCall('settings', 'select', {});
+  const m = {}; (data || []).forEach(r => m[r.key] = r.value);
+  const actif = m.nc_ferme_actif === 'true';
+  document.getElementById('nc-actif').checked = actif;
+  document.getElementById('nc-debut').value = m.nc_ferme_debut || '';
+  document.getElementById('nc-fin').value = m.nc_ferme_fin || '';
+  const e = etatFermetureNC(actif, m.nc_ferme_debut, m.nc_ferme_fin);
+  const el = document.getElementById('nc-etat'); el.textContent = e.txt; el.style.color = e.c;
+}
+async function saveFermetureNC() {
+  const actif = document.getElementById('nc-actif').checked;
+  const debut = document.getElementById('nc-debut').value, fin = document.getElementById('nc-fin').value;
+  if (debut && fin && fin < debut) { showMsg('nc-msg', 'La date de fin est avant la date de début.', false); return; }
+  await dbCall('settings', 'upsert', { payload: [
+    { key: 'nc_ferme_actif', value: String(actif) },
+    { key: 'nc_ferme_debut', value: debut },
+    { key: 'nc_ferme_fin', value: fin }
+  ], onConflict: 'key' });
+  showMsg('nc-msg', 'Enregistré.', true);
+  loadFermetureNC();
 }
 
 // ── BLOCAGES HORAIRES (indisponibilités partielles) ──

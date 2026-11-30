@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { sendCompteEmail } = require('./lib/email');
 const { chargerCatalogue, decouper } = require('./lib/catalogue');
 const { db, creerSession, compteDeSession } = require('./lib/cliente');
+const { autorisee, MESSAGE_FERME } = require('./lib/carnet');
 
 const SITE = 'https://lartdesextensions.fr';
 const LIEN_VERIF_MS = 48 * 60 * 60 * 1000;     // 48 h
@@ -187,6 +188,8 @@ exports.handler = async function (event) {
       if (!emailOk(email)) return json({ error: 'Adresse email invalide.' }, 400);
       if (!telOk(telephone)) return json({ error: 'Numéro de téléphone invalide (ex. : 06 12 34 56 78).' }, 400);
       if (!mdpValide(b.motdepasse)) return json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' }, 400);
+
+      if (!(await autorisee(d, email, telephone))) return json({ error: MESSAGE_FERME, code: 'nouvelles_clientes_fermees' }, 403);
 
       const exist = (await d.execute({ sql: 'SELECT * FROM comptes_clientes WHERE email = ?', args: [email] })).rows[0];
       if (exist && Number(exist.verifie)) {

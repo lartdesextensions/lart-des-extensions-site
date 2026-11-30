@@ -1,5 +1,6 @@
 const { getDb } = require('./lib/turso');
 const { isAdmin } = require('./lib/auth');
+const { autorisee, CREATE_ATTENTE, MESSAGE_FERME } = require('./lib/carnet');
 
 // Tables autorisées et leurs colonnes (anti-injection : rien d'autre n'est accepté)
 const TABLES = {
@@ -19,7 +20,9 @@ const TABLES = {
   // Clientes à ne plus relancer pour l'entretien (admin uniquement)
   relances_stop: ['cle','depuis'],
   // Liste d'attente (admin uniquement ; l'inscription publique passe par liste-attente.js)
-  liste_attente: ['id','prenom','nom','email','telephone','prestation_nom','duree_min','creneaux_init','creneaux_trouves','dates_souhaitees','statut','email_envoye','prevenue_at','created_at']
+  liste_attente: ['id','prenom','nom','email','telephone','prestation_nom','duree_min','creneaux_init','creneaux_trouves','dates_souhaitees','statut','email_envoye','prevenue_at','created_at'],
+  // Nouvelles clientes en attente de réouverture (admin uniquement)
+  attente_nouvelles: ['id','prenom','nom','email','telephone','created_at']
 };
 
 const TABLES_AUTO = {
@@ -29,7 +32,8 @@ const TABLES_AUTO = {
   couts_materiel: 'CREATE TABLE IF NOT EXISTS couts_materiel (nom TEXT PRIMARY KEY, cout REAL NOT NULL)',
   budget_mois: 'CREATE TABLE IF NOT EXISTS budget_mois (mois TEXT PRIMARY KEY, data TEXT NOT NULL)',
   relances_stop: 'CREATE TABLE IF NOT EXISTS relances_stop (cle TEXT PRIMARY KEY, depuis TEXT NOT NULL)',
-  liste_attente: require('./lib/creneaux').CREATE_LISTE_ATTENTE
+  liste_attente: require('./lib/creneaux').CREATE_LISTE_ATTENTE,
+  attente_nouvelles: CREATE_ATTENTE
 };
 const tablesPretes = {};
 async function ensureTable(db, table) {
@@ -110,6 +114,11 @@ async function publicRequest(db, body) {
 
   if (action === 'insert' && table === 'reservations') {
     const rows = Array.isArray(payload) ? payload : [payload];
+    // Fermeture aux nouvelles clientes : seules les clientes du carnet réservent
+    const premiere = rows[0] || {};
+    if (!(await autorisee(db, premiere.email, premiere.telephone))) {
+      return json({ error: MESSAGE_FERME, code: 'nouvelles_clientes_fermees' }, 403);
+    }
     const inserted = [];
     for (const raw of rows) {
       const row = pick(raw || {}, PUBLIC_INSERT_RESA);
