@@ -1,6 +1,31 @@
 const Stripe = require('stripe');
 const { getDb } = require('./lib/turso');
 const { verifierPrix } = require('./lib/catalogue');
+const { db: dbClientes, compteDeSession } = require('./lib/cliente');
+
+// Cliente connectée à son espace : on la relie à un « client » Stripe pour
+// qu'elle puisse enregistrer sa carte CHEZ STRIPE et la retrouver ensuite en
+// un clic. Le site ne garde que la référence Stripe (cus_...), jamais la carte.
+async function clientStripe(stripe, event) {
+  try {
+    const d = await dbClientes();
+    const c = await compteDeSession(event, d);
+    if (!c) return null;
+    if (c.stripe_customer_id) return c.stripe_customer_id;
+    const cus = await stripe.customers.create({
+      email: c.email,
+      name: `${c.prenom || ''} ${c.nom || ''}`.trim() || undefined,
+      phone: c.telephone || undefined,
+      metadata: { compte_cliente: String(c.id) }
+    });
+    await d.execute({ sql: 'UPDATE comptes_clientes SET stripe_customer_id = ? WHERE id = ?', args: [cus.id, c.id] });
+    return cus.id;
+  } catch (e) {
+    // Sans compte (ou en cas de souci), le paiement fonctionne comme avant
+    console.error('Client Stripe non relié :', e.message);
+    return null;
+  }
+}
 
 // Le diagnostic au salon se paie en totalité à la réservation ; les autres
 // prestations gardent un acompte de 35 %.
@@ -85,10 +110,13 @@ exports.handler = async function (event) {
 
     const base = siteUrl || process.env.URL || '';
 
+    const customer = await clientStripe(stripe, event);
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       payment_method_types: ['card'],
-      customer_email: customerEmail || undefined,
+      ...(customer
+        ? { customer, saved_payment_method_options: { payment_method_save: 'enabled' } }
+        : { customer_email: customerEmail || undefined }),
       line_items: [{
         price_data: {
           currency: 'eur',

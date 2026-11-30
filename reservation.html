@@ -1263,9 +1263,15 @@ async function payWithStripe() {
     const reservationId = await ensureReservationSaved();
     const email = document.getElementById('f-email').value.trim();
 
+    // Cliente connectée : sa session permet à Stripe de lui proposer sa carte enregistrée
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+      const c = JSON.parse(localStorage.getItem('lart_cliente') || 'null');
+      if (c && c.token) headers.Authorization = 'Bearer ' + c.token;
+    } catch (e) {}
     const res = await fetch('/.netlify/functions/create-checkout', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         reservationId, paymentType,
         customerEmail: email, siteUrl: window.location.origin
