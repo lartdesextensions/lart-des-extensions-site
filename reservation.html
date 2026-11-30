@@ -266,8 +266,8 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:18px 2
         <div class="field"><label>Prénom *</label><input type="text" id="f-prenom" placeholder="Marie" oninput="checkForm()"></div>
         <div class="field"><label>Nom *</label><input type="text" id="f-nom" placeholder="Dupont" oninput="checkForm()"></div>
       </div>
-      <div class="field"><label>Email *</label><input type="email" id="f-email" placeholder="marie@email.com" oninput="checkForm()"></div>
-      <div class="field"><label>Téléphone *</label><input type="tel" id="f-tel" placeholder="06 12 34 56 78" oninput="checkForm()"></div>
+      <div class="field"><label>Email *</label><input type="email" id="f-email" placeholder="marie@email.com" autocomplete="email" oninput="checkForm()"></div>
+      <div class="field"><label>Téléphone *</label><input type="tel" id="f-tel" placeholder="06 12 34 56 78" inputmode="tel" autocomplete="tel" oninput="checkForm()"></div>
       <div class="field"><label>Message (optionnel)</label><input type="text" id="f-message" placeholder="Infos complémentaires..."></div>
     </div>
     <div id="block-msg" style="display:none;font-size:.82rem;color:var(--error);background:#FFEBEE;border-radius:8px;padding:12px 14px;margin-top:16px;"></div>
@@ -1009,6 +1009,17 @@ async function checkBlockedAndProceed() {
   const btn = document.getElementById('btn-next2');
   const msgBox = document.getElementById('block-msg');
   msgBox.style.display = 'none';
+  // Le navigateur remplit parfois l'email dans le champ téléphone : on bloque
+  const telOk = /^\+?\d{9,15}$/.test(tel.replace(/[\s.\-()]/g, ''));
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!telOk || !emailOk) {
+    msgBox.textContent = !telOk
+      ? 'Merci de saisir un numéro de téléphone valide (ex. : 06 12 34 56 78).'
+      : 'Merci de saisir une adresse email valide.';
+    msgBox.style.display = 'block';
+    document.getElementById(!telOk ? 'f-tel' : 'f-email').focus();
+    return;
+  }
   btn.disabled = true;
   btn.textContent = 'Vérification...';
 
