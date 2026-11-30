@@ -223,4 +223,17 @@ async function sendListeAttenteEmail(e, jours) {
   return { ok: false, error: 'Aucun envoi configuré' };
 }
 
-module.exports = { sendConfirmationEmail, sendClientConfirmationEmail, sendListeAttenteEmail };
+// ── ESPACE CLIENTE : confirmation d'adresse et mot de passe oublié ──
+// Ces emails partent uniquement par Brevo (adresse du salon).
+async function sendCompteEmail(to, prenom, sujet, paragraphes, lien, texteBouton) {
+  if (!process.env.BREVO_API_KEY) return { ok: false, error: "Envoi d'emails non configuré" };
+  const html = cadreEmailJS(`<p>Bonjour ${esc(prenom || '')},</p>
+${paragraphes.map(t => `<p>${esc(t)}</p>`).join('\n')}
+<p><a href="${lien}" style="display:inline-block;background:#1F1F1F;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;">${esc(texteBouton)}</a></p>
+<p style="font-size: 11px; color: #888;">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur : ${lien}</p>
+<p>&nbsp;</p>
+<p>À très bientôt !<br>L'Art des Extensions<br>${SALON_TEL}</p>`);
+  return sendViaBrevo(to, prenom || '', { subject: sujet + " - L'Art des Extensions", html }, EMAIL_SALON);
+}
+
+module.exports = { sendConfirmationEmail, sendClientConfirmationEmail, sendListeAttenteEmail, sendCompteEmail };

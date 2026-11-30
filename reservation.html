@@ -1447,5 +1447,17 @@ if (loadPrestationFromCart()) {
 handlePaymentReturn();
 </script>
 <script src="scalapay-widget.js"></script>
+<script>
+// Cliente connectée à son espace : ses coordonnées sont pré-remplies
+(function () {
+  try {
+    const c = JSON.parse(localStorage.getItem('lart_cliente') || 'null');
+    if (!c || !c.token) return;
+    const remplir = (id, v) => { const el = document.getElementById(id); if (el && !el.value && v) el.value = v; };
+    remplir('f-prenom', c.prenom); remplir('f-nom', c.nom); remplir('f-email', c.email); remplir('f-tel', c.telephone);
+    if (typeof checkForm === 'function') checkForm();
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>

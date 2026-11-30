@@ -24,11 +24,16 @@ async function chargerCatalogue() {
   const html = await res.text();
 
   const map = {};
-  const re = /(?:addToCart|toggleSupplement)\((?:this,\s*)?'((?:[^'\\]|\\.)*)',\s*([\d.]+)/g;
+  const durees = {};
+  const re = /(?:addToCart|toggleSupplement)\((?:this,\s*)?'((?:[^'\\]|\\.)*)',\s*([\d.]+)(?:\s*,\s*([\d.]+))?/g;
   let m;
   while ((m = re.exec(html))) {
-    map[decode(m[1]).trim()] = Number(m[2]);
+    const nom = decode(m[1]).trim();
+    map[nom] = Number(m[2]);
+    if (m[3] != null) durees[nom] = Number(m[3]);
   }
+  // Durées en minutes, pour « reprendre rendez-vous » depuis l'espace cliente
+  Object.defineProperty(map, '__durees', { value: durees, enumerable: false });
   if (Object.keys(map).length < 20) throw new Error('Grille des prix incomplète');
   cache = map;
   cacheAt = Date.now();
