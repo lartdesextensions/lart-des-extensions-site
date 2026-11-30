@@ -111,12 +111,9 @@ exports.handler = async function (event) {
     const base = siteUrl || process.env.URL || '';
 
     const customer = await clientStripe(stripe, event);
-    const session = await stripe.checkout.sessions.create({
+    const params = {
       mode: 'payment',
       payment_method_types: ['card'],
-      ...(customer
-        ? { customer, saved_payment_method_options: { payment_method_save: 'enabled' } }
-        : { customer_email: customerEmail || undefined }),
       line_items: [{
         price_data: {
           currency: 'eur',
@@ -128,7 +125,21 @@ exports.handler = async function (event) {
       metadata: { reservationId: String(reservationId), paymentType: type },
       success_url: `${base}/reservation.html?payment=success&provider=stripe&rdv=${reservationId}`,
       cancel_url: `${base}/reservation.html?payment=cancel&rdv=${reservationId}`
-    });
+    };
+    let session;
+    if (customer) {
+      try {
+        session = await stripe.checkout.sessions.create({
+          ...params, customer, saved_payment_method_options: { payment_method_save: 'enabled' }
+        });
+      } catch (e) {
+        // Jamais bloquer un paiement à cause de la carte enregistrée
+        console.error('Carte enregistrée indisponible, paiement classique :', e.message);
+      }
+    }
+    if (!session) {
+      session = await stripe.checkout.sessions.create({ ...params, customer_email: customerEmail || undefined });
+    }
 
     return {
       statusCode: 200,
