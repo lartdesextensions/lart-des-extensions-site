@@ -31,6 +31,9 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
 .field label{display:block;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--taupe-dark);margin-bottom:6px;font-weight:500;}
 .field input{width:100%;padding:12px 14px;border:1px solid var(--beige-mid);border-radius:8px;font-family:inherit;font-size:.92rem;background:var(--white);}
 .field input:focus{outline:none;border-color:var(--taupe);}
+.mdp{position:relative;}
+.mdp input{padding-right:84px;}
+.voir{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;font-family:inherit;font-size:.75rem;color:var(--taupe-dark);cursor:pointer;padding:6px;text-decoration:underline;}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .btn{display:block;width:100%;padding:14px;border:none;border-radius:8px;background:var(--dark);color:var(--white);font-family:inherit;font-size:.78rem;font-weight:500;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;}
 .btn:hover{background:var(--brown);}
@@ -79,7 +82,7 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
 
     <div class="card" id="f-connexion">
       <div class="field"><label>Email</label><input type="email" id="c-email" autocomplete="email"></div>
-      <div class="field"><label>Mot de passe</label><input type="password" id="c-mdp" autocomplete="current-password" onkeydown="if(event.key==='Enter')connexion()"></div>
+      <div class="field"><label>Mot de passe</label><div class="mdp"><input type="password" id="c-mdp" autocomplete="current-password" onkeydown="if(event.key==='Enter')connexion()"><button type="button" class="voir" onclick="voirMdp('c-mdp', this)">Afficher</button></div></div>
       <button class="btn" id="b-connexion" onclick="connexion()">Se connecter</button>
       <button class="link" onclick="onglet('oubli')">Mot de passe oublié ?</button>
     </div>
@@ -91,7 +94,7 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
       </div>
       <div class="field"><label>Email</label><input type="email" id="i-email" autocomplete="email"></div>
       <div class="field"><label>Téléphone</label><input type="tel" id="i-tel" autocomplete="tel"></div>
-      <div class="field"><label>Mot de passe (8 caractères minimum)</label><input type="password" id="i-mdp" autocomplete="new-password"></div>
+      <div class="field"><label>Mot de passe (8 caractères minimum)</label><div class="mdp"><input type="password" id="i-mdp" autocomplete="new-password"><button type="button" class="voir" onclick="voirMdp('i-mdp', this)">Afficher</button></div></div>
       <button class="btn" id="b-inscription" onclick="inscription()">Créer mon compte</button>
       <p class="note">Utilisez l'adresse email donnée lors de vos réservations : c'est elle qui permet de retrouver vos rendez-vous.</p>
     </div>
@@ -103,7 +106,7 @@ h1{font-family:'Cormorant Garamond',serif;font-weight:400;font-size:2.1rem;margi
     </div>
 
     <div class="card hidden" id="f-reinit">
-      <div class="field"><label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="r-mdp" autocomplete="new-password"></div>
+      <div class="field"><label>Nouveau mot de passe (8 caractères minimum)</label><div class="mdp"><input type="password" id="r-mdp" autocomplete="new-password"><button type="button" class="voir" onclick="voirMdp('r-mdp', this)">Afficher</button></div></div>
       <button class="btn" id="b-reinit" onclick="reinit()">Enregistrer</button>
     </div>
   </div>
@@ -145,6 +148,13 @@ async function occupe(btnId, fn) {
   const b = document.getElementById(btnId); const t = b.textContent;
   b.disabled = true; b.textContent = 'Un instant…';
   try { await fn(); } finally { b.disabled = false; b.textContent = t; }
+}
+
+function voirMdp(id, btn) {
+  const i = document.getElementById(id);
+  const montrer = i.type === 'password';
+  i.type = montrer ? 'text' : 'password';
+  btn.textContent = montrer ? 'Masquer' : 'Afficher';
 }
 
 function onglet(nom) {
