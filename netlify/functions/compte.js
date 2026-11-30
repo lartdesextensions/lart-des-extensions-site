@@ -112,6 +112,43 @@ function aujourdhui() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
+// « Nouvelle pose - 40 bandes classiques » + « Nouvelle pose - 6 bandes
+// classiques (à l'unité) » s'affichent pour la cliente comme une seule ligne
+// « Nouvelle pose - 46 bandes classiques » : elle voit son nombre total de
+// bandes / mèches, jamais le détail du tarif à l'unité.
+const UNITE_RE = /\s*\(à l'unité\)\s*$/i;
+const QTE_RE = /^(.*?)\s+-\s+(\d+)(?:\s+(bandes? classiques?|bandes? injectées?|mèches?|bandes?))?\s*$/i;
+function uniteNormalisee(u) {
+  u = String(u || '').toLowerCase();
+  if (/classique/.test(u)) return 'bandes classiques';
+  if (/inject/.test(u)) return 'bandes injectées';
+  if (/mèche/.test(u)) return 'mèches';
+  if (/bande/.test(u)) return 'bandes';
+  return '';
+}
+function regrouperBandes(noms) {
+  const affichage = [], groupes = {}, ajustements = [];
+  noms.forEach(nom => {
+    const aLUnite = UNITE_RE.test(nom);
+    const m = nom.replace(UNITE_RE, '').match(QTE_RE);
+    if (!m) { affichage.push(nom); return; }
+    const unite = uniteNormalisee(m[3]) || (/kératine/i.test(m[1]) ? 'mèches' : '');
+    const cle = m[1].trim().toLowerCase() + '|' + unite;
+    if (!groupes[cle]) {
+      groupes[cle] = { prefixe: m[1].trim(), unite, total: 0, unites: 0, place: affichage.length };
+      affichage.push(null);
+    }
+    groupes[cle].total += Number(m[2]);
+    if (aLUnite) groupes[cle].unites += Number(m[2]);
+  });
+  Object.values(groupes).forEach(g => {
+    const libelle = `${g.prefixe} - ${g.total}${g.unite ? ' ' + g.unite : ''}`;
+    affichage[g.place] = libelle;
+    if (g.unites) ajustements.push(`${g.total}${g.unite ? ' ' + g.unite : ''}`);
+  });
+  return { affichage, ajustements };
+}
+
 async function historique(d, email) {
   const res = await d.execute({
     sql: `SELECT id, prestation_nom, date, heure, duree_min, prix, statut, acompte_paye, montant_paye, message, groupe_id
@@ -135,11 +172,15 @@ async function historique(d, email) {
   return ordre.map(k => {
     const lignes = groupes[k].sort((a, b) => String(a.heure).localeCompare(String(b.heure)));
     const r0 = lignes[0];
-    const prestations = [];
-    lignes.forEach(l => decouper(l.prestation_nom).forEach(p => prestations.push(p.nom)));
+    const noms = [];
+    lignes.forEach(l => decouper(l.prestation_nom).forEach(p => noms.push(p.nom)));
+    const { affichage, ajustements } = regrouperBandes(noms);
     // Panier pour « reprendre rendez-vous » : prix et durées actuels du site.
+    // Les bandes / mèches facturées à l'unité ne sont jamais réservables en
+    // ligne (tarif réservé au salon) : le nombre exact est ajusté au salon.
     const panier = [], indisponibles = [];
-    prestations.forEach(nom => {
+    noms.forEach(nom => {
+      if (UNITE_RE.test(nom)) return;
       if (catalogue && Object.prototype.hasOwnProperty.call(catalogue, nom)) {
         panier.push({ nom, prix: catalogue[nom], duree_min: durees[nom] || 0 });
       } else {
@@ -152,7 +193,8 @@ async function historique(d, email) {
       date: r0.date,
       date_libelle: libelleDate(r0.date),
       heure: r0.heure,
-      prestations,
+      prestations: affichage,
+      ajustements,
       prix: lignes.reduce((s, l) => s + (Number(l.prix) || 0), 0),
       statut: pasVenue ? 'pas_venue' : (annule ? 'annule' : (r0.date >= auj ? 'a_venir' : 'passe')),
       panier,

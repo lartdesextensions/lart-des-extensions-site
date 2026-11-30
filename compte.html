@@ -230,6 +230,7 @@ function carte(r, i) {
   let action = '';
   if (r.panier.length) {
     action = `<button class="btn" onclick="reprendre(${i})">Reprendre rendez-vous pour la même prestation</button>`;
+    if (r.ajustements && r.ajustements.length) action += `<p class="note">Le nombre exact (${r.ajustements.map(esc).join(', ')}) sera ajusté au salon.</p>`;
     if (r.indisponibles.length) action += `<p class="note">Non reprise (plus proposée en ligne) : ${r.indisponibles.map(esc).join(', ')}.</p>`;
   } else {
     action = '<p class="note">Cette prestation n\'est plus réservable en ligne : contactez le salon au 07 80 96 38 23.</p>';
