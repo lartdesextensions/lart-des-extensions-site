@@ -120,7 +120,7 @@ async function publicRequest(db, body) {
     if (!(await autorisee(db, premiere.email, premiere.telephone))) {
       return json({ error: MESSAGE_FERME, code: 'nouvelles_clientes_fermees' }, 403);
     }
-    // Planning pas encore ouvert au-delà de la limite (ex. 2 mois)
+    // Planning pas encore ouvert au-delà du dernier mois ouvert
     const limite = await limiteReservation(db);
     if (limite && rows.some(r => r && String(r.date) > limite)) {
       return json({ error: "Cette date n'est pas encore ouverte à la réservation." }, 400);

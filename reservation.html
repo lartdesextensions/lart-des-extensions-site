@@ -558,16 +558,14 @@ function parseLocalDate(dateStr) {
 // s'ajouter dans la grille avec les fermetures d'un autre mois.
 let calRenderToken = 0;
 
-// Planning ouvert jusqu'à N mois à l'avance (réglage de l'admin, 2 par défaut)
+// Planning ouvert par mois entiers : le mois en cours + les suivants
+// (réglage de l'admin, 3 par défaut : en novembre, jusqu'au 31 janvier)
 function dateLimiteResa(weekly) {
   const v = weekly && weekly.resa_fenetre_mois;
-  const n = (v === undefined || v === null || v === '') ? 2 : Number(v);
+  const n = (v === undefined || v === null || v === '') ? 3 : Number(v);
   if (!(n > 0)) return null;
   const t = new Date();
-  const cible = new Date(t.getFullYear(), t.getMonth() + n, 1);
-  const dernier = new Date(cible.getFullYear(), cible.getMonth() + 1, 0).getDate();
-  cible.setDate(Math.min(t.getDate(), dernier));
-  return formatDate(cible);
+  return formatDate(new Date(t.getFullYear(), t.getMonth() + n, 0));
 }
 
 async function renderCalendar() {
@@ -614,7 +612,7 @@ async function renderCalendar() {
   if (noteLimite) {
     if (limiteStr) {
       const [ly, lm, ld] = limiteStr.split('-').map(Number);
-      noteLimite.textContent = `Réservations ouvertes jusqu'au ${ld} ${MONTH_NAMES[lm - 1].toLowerCase()} ${ly}. Les dates suivantes ouvriront au fur et à mesure.`;
+      noteLimite.textContent = `Réservations ouvertes jusqu'au ${ld} ${MONTH_NAMES[lm - 1].toLowerCase()} ${ly}. Le mois suivant ouvrira le 1er du mois.`;
       noteLimite.style.display = 'block';
     } else noteLimite.style.display = 'none';
   }
