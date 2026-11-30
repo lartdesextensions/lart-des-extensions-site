@@ -176,7 +176,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:18px 2
 <body>
 
 <nav>
-  <a href="index.html" class="nav-back">← Retour</a>
+  <a href="prestations.html" class="nav-back" onclick="return retourEtape()">← Retour</a>
   <span style="font-family:'Cormorant Garamond',serif;font-size:1rem;letter-spacing:.05em;">L'Art des Extensions</span>
   <span></span>
 </nav>
@@ -414,8 +414,34 @@ calYear = today.getFullYear();
 calMonth = today.getMonth();
 
 // ── STEP NAVIGATION ──
-function goStep(n) {
+// « ← Retour » en haut et le bouton retour du téléphone reviennent d'une étape,
+// pas au début du site. Depuis le calendrier, retour au panier (conservé).
+let etapeCourante = 1;
+function retourEtape() {
+  const methode = document.getElementById('pay-step-method');
+  if (etapeCourante === 3 && methode && methode.style.display !== 'none' && typeof backToAmount === 'function') {
+    backToAmount();
+    return false;
+  }
+  if (etapeCourante === 2 || etapeCourante === 3) { goStep(etapeCourante - 1); return false; }
+  if (etapeCourante === 4) { location.href = 'index.html'; return false; }
+  location.href = 'prestations.html#panier';
+  return false;
+}
+window.addEventListener('popstate', e => {
+  const n = e.state && e.state.etape;
+  if (n && n !== etapeCourante && n < 4) goStep(n, true);
+});
+
+function goStep(n, depuisHistorique) {
   try {
+    if (!depuisHistorique && n !== etapeCourante && n < 4) {
+      try {
+        if (!history.state || !history.state.etape) history.replaceState({ etape: etapeCourante }, '');
+        if (n > etapeCourante) history.pushState({ etape: n }, ''); else history.replaceState({ etape: n }, '');
+      } catch (e) {}
+    }
+    etapeCourante = n;
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.step').forEach((s, i) => {
       s.classList.remove('active', 'done');
@@ -1438,6 +1464,9 @@ async function handlePaymentReturn() {
     document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.getElementById('panel4').classList.add('active');
+    etapeCourante = 4;
+    // Réservation payée : le panier est vidé
+    ['rdv_prestation_nom','rdv_prestation_duree','rdv_panier','rdv_panier_detail','rdv_total','rdv_acompte'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
     // L'email de confirmation est envoyé une fois le paiement confirmé côté serveur (webhook) ;
     // ici on informe simplement la cliente du succès.
   } else if (payment === 'cancel') {

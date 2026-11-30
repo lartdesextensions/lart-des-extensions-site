@@ -996,6 +996,23 @@ body{font-family:'Poppins',sans-serif;background:var(--cream);color:var(--dark);
 <script>
 // ── PANIER ──
 let cart = [];
+// Retour depuis la réservation : on retrouve le panier tel qu'il était
+try {
+  const d = JSON.parse(sessionStorage.getItem('rdv_panier_detail') || 'null');
+  if (Array.isArray(d)) cart = d.map((p, i) => ({ name: p.nom, price: Number(p.prix) || 0, duree: Number(p.duree_min) || 0, id: Date.now() + i }));
+} catch (e) {}
+document.addEventListener('DOMContentLoaded', () => {
+  if (!cart.length) return;
+  renderCart();
+  // Suppléments déjà choisis : leur case reste cochée
+  document.querySelectorAll('.supplement-row').forEach(row => {
+    const m = (row.getAttribute('onclick') || '').match(/toggleSupplement\(this,'((?:[^'\\]|\\.)*)'/);
+    if (m && cart.some(i => i.name === m[1].replace(/\\'/g, "'"))) {
+      row.classList.add('selected');
+      const cb = row.querySelector('input[type=checkbox]'); if (cb) cb.checked = true;
+    }
+  });
+});
 
 function addToCart(name, price, duree) {
   // duree en minutes ; si non précisée (ex: suppléments), on considère 0 min ajoutée
