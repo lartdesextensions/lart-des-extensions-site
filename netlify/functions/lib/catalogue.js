@@ -62,6 +62,15 @@ function decouper(nom) {
 // Si la grille ne peut pas être lue, on laisse passer (le salon ne doit jamais
 // être bloqué par une panne de lecture) mais on le signale dans les logs.
 async function verifierPrix(rows) {
+  // Formation : le prix doit être celui de la session ouverte dans l'admin
+  if (rows.length && rows.every(r => r.formation_session_id)) {
+    const { getDb } = require('./turso');
+    const { prixFormationOk } = require('./formations');
+    for (const r of rows) {
+      if (!(await prixFormationOk(getDb(), r))) return { ok: false, raison: `Prix de formation incorrect (${r.prix} €)` };
+    }
+    return { ok: true };
+  }
   let map;
   try {
     map = await chargerCatalogue();

@@ -61,7 +61,7 @@ exports.handler = async function (event) {
     const type = paymentType === 'total' ? 'total' : 'acompte';
     const db = getDb();
     const lookup = await db.execute({
-      sql: 'SELECT prix, prestation_nom, groupe_id FROM reservations WHERE id = ?',
+      sql: 'SELECT * FROM reservations WHERE id = ?',
       args: [reservationId]
     });
     const reservation = lookup.rows[0];
@@ -98,6 +98,9 @@ exports.handler = async function (event) {
         .filter(r => /^\s*diagnostic au salon/i.test(String(r.prestation_nom || '')))
         .reduce((s, r) => s + (Number(r.prix) || 0), 0);
       acompte = Math.round(entier + (prix - entier) * 0.35);
+    } else if (reservation.formation_session_id) {
+      // Formations : acompte de 50 %
+      acompte = Math.round(prix * require('./lib/formations').TAUX_ACOMPTE_FORMATION);
     } else {
       acompte = acompteReservation(reservation.prestation_nom, prix);
     }

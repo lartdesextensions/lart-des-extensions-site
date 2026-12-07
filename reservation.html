@@ -424,6 +424,7 @@ function retourEtape() {
     backToAmount();
     return false;
   }
+  if (selected.formation && etapeCourante === 2) { location.href = 'prestations.html'; return false; }
   if (etapeCourante === 2 || etapeCourante === 3) { goStep(etapeCourante - 1); return false; }
   if (etapeCourante === 4) { location.href = 'index.html'; return false; }
   location.href = 'prestations.html#panier';
@@ -431,6 +432,7 @@ function retourEtape() {
 }
 window.addEventListener('popstate', e => {
   const n = e.state && e.state.etape;
+  if (selected.formation && n === 1) { location.href = 'prestations.html'; return; }
   if (n && n !== etapeCourante && n < 4) goStep(n, true);
 });
 
@@ -462,6 +464,23 @@ function goStep(n, depuisHistorique) {
 }
 
 // ── PRESTATION (venant du panier de prestations.html) ──
+// Formation choisie sur la page Prestations : dates fixées par le salon,
+// pas de calendrier, acompte de 50 %.
+function loadFormation() {
+  let f = null;
+  try { f = JSON.parse(sessionStorage.getItem('rdv_formation') || 'null'); } catch (e) {}
+  if (!f || !f.id) return false;
+  selected.formation = f;
+  selected.prestation = { nom: 'Formation ' + f.formation_nom, prix: Number(f.prix), duree_min: Number(f.duree_min) || 420 };
+  selected.services = [selected.prestation];
+  selected.date = f.dates[0];
+  selected.heure = f.heure_debut || '09:00';
+  document.getElementById('prest-summary').style.display = 'block';
+  document.getElementById('prest-summary-nom').textContent = `Formation ${f.formation_nom} — ${f.dates_libelle}`;
+  document.getElementById('prest-summary-prix').textContent = `${f.prix} €`;
+  return true;
+}
+
 function loadPrestationFromCart() {
   const nom = sessionStorage.getItem('rdv_prestation_nom');
   const total = sessionStorage.getItem('rdv_total');
@@ -1075,7 +1094,8 @@ async function checkBlockedAndProceed() {
     return;
   }
   // Période de fermeture aux nouvelles clientes : seules les clientes du carnet passent
-  try {
+  // (sauf les formations, ouvertes à toutes)
+  if (!selected.formation) try {
     const v = await fetch('/.netlify/functions/nouvelles-clientes', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'verifier', email, telephone: tel }) }).then(r => r.json());
     if (v && v.autorise === false) {
@@ -1118,6 +1138,7 @@ let paymentType = 'acompte'; // 'acompte' (35 %) ou 'total'
 // Le diagnostic au salon se paie en totalité à la réservation ; les autres
 // prestations gardent un acompte de 35 %.
 function acompteReservation(nom, prix) {
+  if (selected && selected.formation) return Math.round(Number(prix) * 0.5);
   const parts = String(nom || '').split(' + ');
   let entier = 0, trouve = false;
   for (const part of parts) {
@@ -1155,6 +1176,15 @@ function fillRecap() {
   document.getElementById('recap-dur').textContent = formatDur(p.duree_min);
   document.getElementById('recap-date').textContent = dateLabel;
   document.getElementById('recap-heure').textContent = selected.heure;
+  if (selected.formation) {
+    const f = selected.formation;
+    const cap = f.dates_libelle.charAt(0).toUpperCase() + f.dates_libelle.slice(1);
+    document.getElementById('recap-date').textContent = cap;
+    document.getElementById('recap-heure').textContent = `${f.heure_debut} – ${f.heure_fin}`;
+    document.getElementById('recap-prest').textContent = 'Formation ' + f.formation_nom;
+  }
+  const tAc = document.querySelector('#opt-acompte .pay-opt-t');
+  if (tAc) tAc.textContent = selected.formation ? 'Acompte 50 %' : 'Acompte 35 %';
   document.getElementById('recap-client').textContent = `${document.getElementById('f-prenom').value} ${document.getElementById('f-nom').value}`;
   document.getElementById('recap-prix').textContent = `${p.prix} €`;
   document.getElementById('opt-acompte-amt').textContent = `${acompte} €`;
@@ -1190,7 +1220,7 @@ function setPaymentType(type) {
     ? `✓ Le diagnostic au salon (${p.prix} €) se règle en totalité à la réservation. Il sera déduit de votre prochaine prestation.`
     : paymentType === 'total'
     ? `✓ Vous réglez l'intégralité de votre prestation (${p.prix} €). Rien à régler le jour du rendez-vous.`
-    : `⚠️ Un acompte de ${montant} € est demandé pour confirmer votre réservation${/diagnostic au salon/i.test(p.nom) ? ' (diagnostic au salon payé en totalité + 35 % du reste)' : ' (35 %)'}. Le solde de ${p.prix - montant} € sera à régler au salon.`;
+    : `⚠️ Un acompte de ${montant} € est demandé pour confirmer votre réservation${/diagnostic au salon/i.test(p.nom) ? ' (diagnostic au salon payé en totalité + 35 % du reste)' : (selected.formation ? ' (50 %)' : ' (35 %)')}. Le solde de ${p.prix - montant} € sera à régler au salon.`;
 }
 
 // ── NAVIGATION MONTANT → MOYEN DE PAIEMENT ──
@@ -1240,6 +1270,7 @@ function choosePaypal() {
 // le jour doit être ouvert et le créneau toujours libre.
 const MSG_CRENEAU_INDISPO = "Ce créneau n'est plus disponible (salon fermé ce jour-là ou horaire déjà réservé). Merci de choisir une autre date.";
 async function verifierCreneauDisponible() {
+  if (selected.formation) return; // dates fixées par le salon
   const dateStr = selected.date, heure = selected.heure;
   const duree = selected.prestation ? selected.prestation.duree_min : 60;
   const err = new Error('creneau_indisponible');
@@ -1290,7 +1321,14 @@ async function ensureReservationSaved() {
   const acompte = acompteReservation(p.nom, p.prix);
   const services = (selected.services && selected.services.length) ? selected.services : [p];
 
-  if (services.length === 1) {
+  if (selected.formation) {
+    // Le serveur reprend prix, dates et horaires de la session ouverte
+    const { data } = await dbCall('reservations', 'insert', {
+      single: true,
+      payload: { prenom, nom, email, telephone: tel, message, formation_session_id: selected.formation.id }
+    });
+    currentReservationId = data.id;
+  } else if (services.length === 1) {
     const { data } = await dbCall('reservations', 'insert', {
       single: true,
       payload: {
@@ -1540,7 +1578,7 @@ async function handlePaymentReturn() {
     document.getElementById('panel4').classList.add('active');
     etapeCourante = 4;
     // Réservation payée : le panier est vidé
-    ['rdv_prestation_nom','rdv_prestation_duree','rdv_panier','rdv_panier_detail','rdv_total','rdv_acompte'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
+    ['rdv_prestation_nom','rdv_prestation_duree','rdv_panier','rdv_panier_detail','rdv_total','rdv_acompte','rdv_formation'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
     // L'email de confirmation est envoyé une fois le paiement confirmé côté serveur (webhook) ;
     // ici on informe simplement la cliente du succès.
   } else if (payment === 'cancel') {
@@ -1550,7 +1588,11 @@ async function handlePaymentReturn() {
 }
 
 // ── LANCEMENT (une fois toutes les fonctions et constantes prêtes) ──
-if (loadPrestationFromCart()) {
+if (loadFormation()) {
+  document.getElementById('panel1').style.display = 'none';
+  const pay = new URLSearchParams(location.search).get('payment');
+  if (!pay) goStep(2);
+} else if (loadPrestationFromCart()) {
   renderCalendar();
 }
 handlePaymentReturn();

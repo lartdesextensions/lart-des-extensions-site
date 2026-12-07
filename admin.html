@@ -289,6 +289,7 @@ tr:hover td{background:var(--cream);}
     <div class="nav-item" onclick="showSection('disponibilites')">🗓 Disponibilités</div>
     <div class="nav-item" onclick="showSection('prestations')">✂️ Prestations</div>
     <div class="nav-item" onclick="showSection('produits')">🧴 Produits</div>
+    <div class="nav-item" onclick="showSection('formations')">🎓 Formations</div>
     <div class="nav-item" onclick="showSection('clients')">👤 Clients</div>
     <div class="nav-item" onclick="showSection('attente')">⏳ Liste d'attente <span id="attente-badge" style="display:none;background:var(--error);color:#fff;border-radius:10px;padding:1px 7px;font-size:.7rem;margin-left:4px;"></span></div>
     <div class="nav-item" onclick="showSection('bloques')">🚫 Clients bloqués</div>
@@ -548,6 +549,48 @@ tr:hover td{background:var(--cream);}
     </div>
 
     <!-- PRODUITS -->
+    <div class="section" id="sec-formations">
+      <div class="content-title">Formations</div>
+      <div class="content-sub">Ouvre une date de formation à la réservation en ligne. Les stagiaires la réservent sur la page Prestations (rubrique Formations) et paient un acompte de 50 %, la totalité, ou en plusieurs fois avec Scalapay.</div>
+      <div class="form-card">
+        <div class="form-card-title">Ouvrir une nouvelle date</div>
+        <div class="field-row">
+          <div class="field"><label>Formation</label>
+            <select id="fo-nom" onchange="foPreset()">
+              <option value="Formule Complète" data-prix="850" data-jours="2">Formule Complète (2 jours)</option>
+              <option value="Bandes Adhésives" data-prix="450" data-jours="1">Bandes Adhésives</option>
+              <option value="Bandes Adhésives & Weft" data-prix="600" data-jours="1">Bandes Adhésives &amp; Weft</option>
+              <option value="__autre">Autre formation…</option>
+            </select>
+          </div>
+          <div class="field" id="fo-autre-wrap" style="display:none;"><label>Nom de la formation</label><input type="text" id="fo-autre"></div>
+          <div class="field"><label>Prix (€)</label><input type="number" id="fo-prix" min="0" step="1" value="850"></div>
+        </div>
+        <div class="field"><label>Date(s)</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="date" id="fo-date" style="max-width:200px;">
+            <button type="button" class="btn btn-outline" style="width:auto;padding:10px 14px;" onclick="foAjouterDate()">+ Ajouter ce jour</button>
+          </div>
+          <div id="fo-dates" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Début</label><input type="time" id="fo-debut" value="09:00"></div>
+          <div class="field"><label>Fin</label><input type="time" id="fo-fin" value="16:00"></div>
+          <div class="field"><label>Places</label><input type="number" id="fo-places" min="1" value="1"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;margin-bottom:8px;cursor:pointer;"><input type="checkbox" id="fo-bloquer" checked> Bloquer ces journées pour les clientes du salon</label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;margin-bottom:14px;cursor:pointer;"><input type="checkbox" id="fo-ouvert" checked> Ouvrir tout de suite à la réservation</label>
+        <button class="btn" onclick="foCreer()">Enregistrer la date</button>
+        <div id="fo-msg"></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Formation</th><th>Date(s)</th><th>Inscrites</th><th>Réservation en ligne</th><th>Actions</th></tr></thead>
+          <tbody id="fo-tbody"><tr><td colspan="5" style="text-align:center;color:var(--taupe);padding:24px;">Chargement...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="section" id="sec-produits">
       <div class="content-title">Produits</div>
       <div class="content-sub">Vente de produits (shampoing, soins…) — jamais visible sur le site, usage interne uniquement</div>
@@ -1040,6 +1083,7 @@ function showSection(id) {
   if (id === 'clients') loadClients();
   if (id === 'bloques') loadBloques();
   if (id === 'attente') { loadAttente(); loadAttenteNC(); }
+  if (id === 'formations') { foPreset(); loadFormations(); }
   if (id === 'annules') loadAnnules();
   if (id === 'disponibilites') { renderAdminCal(); loadWeeklyHours(); loadBlocages(); loadFermetureNC(); loadFenetre(); }
 }
@@ -3503,6 +3547,91 @@ async function saveFenetre() {
   await dbCall('settings', 'upsert', { payload: [{ key: 'resa_fenetre_mois', value: String(n) }], onConflict: 'key' });
   showMsg('fen-msg', 'Enregistré.', true);
   loadFenetre();
+}
+
+// ── FORMATIONS (sessions ouvertes à la réservation en ligne) ──
+let foDates = [];
+function foPreset() {
+  const sel = document.getElementById('fo-nom');
+  const o = sel.options[sel.selectedIndex];
+  document.getElementById('fo-autre-wrap').style.display = sel.value === '__autre' ? '' : 'none';
+  if (o.dataset.prix) document.getElementById('fo-prix').value = o.dataset.prix;
+}
+function foAfficherDates() {
+  document.getElementById('fo-dates').innerHTML = foDates.map((d, i) =>
+    `<span style="background:var(--beige);border-radius:14px;padding:4px 10px;font-size:.78rem;">${fmtDateFR(d)} <a href="#" onclick="foDates.splice(${i},1);foAfficherDates();return false;" style="color:var(--error);text-decoration:none;margin-left:4px;">✕</a></span>`).join('');
+}
+function foAjouterDate() {
+  const d = document.getElementById('fo-date').value;
+  if (!d) return;
+  if (!foDates.includes(d)) foDates.push(d);
+  foDates.sort(); foAfficherDates();
+  document.getElementById('fo-date').value = '';
+}
+async function foCreer() {
+  const sel = document.getElementById('fo-nom');
+  const nom = sel.value === '__autre' ? document.getElementById('fo-autre').value.trim() : sel.value;
+  const prix = Number(document.getElementById('fo-prix').value);
+  const debut = document.getElementById('fo-debut').value || '09:00', fin = document.getElementById('fo-fin').value || '16:00';
+  const places = Math.max(1, parseInt(document.getElementById('fo-places').value, 10) || 1);
+  if (document.getElementById('fo-date').value) foAjouterDate();
+  if (!nom) return showMsg('fo-msg', 'Indique le nom de la formation.', false);
+  if (!(prix > 0)) return showMsg('fo-msg', 'Indique le prix.', false);
+  if (!foDates.length) return showMsg('fo-msg', 'Ajoute au moins une date.', false);
+  if (fin <= debut) return showMsg('fo-msg', "L'heure de fin doit être après le début.", false);
+  const { data } = await dbCall('formations_sessions', 'insert', { single: true, payload: {
+    formation_nom: nom, prix, dates: JSON.stringify(foDates), heure_debut: debut, heure_fin: fin, places,
+    ouvert: document.getElementById('fo-ouvert').checked ? 1 : 0
+  } });
+  if (document.getElementById('fo-bloquer').checked && data && data.id) {
+    for (const d of foDates) {
+      await dbCall('indisponibilites', 'insert', { payload: { date: d, heure_debut: debut, heure_fin: fin, motif: `Formation #${data.id} — ${nom}` } });
+    }
+  }
+  foDates = []; foAfficherDates();
+  showMsg('fo-msg', 'Date de formation enregistrée.', true);
+  loadFormations();
+}
+async function loadFormations() {
+  const tbody = document.getElementById('fo-tbody');
+  let sessions = [], resas = [];
+  try { ({ data: sessions } = await dbCall('formations_sessions', 'select', { order: [{ col: 'id', ascending: false }] })); } catch (e) {}
+  try { ({ data: resas } = await dbCall('reservations', 'select', { filters: [{ col: 'formation_session_id', op: 'gte', value: 1 }] })); } catch (e) { resas = []; }
+  if (!sessions || !sessions.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--taupe);">Aucune date de formation pour le moment.</td></tr>'; return; }
+  const auj = fmtDate(new Date());
+  tbody.innerHTML = sessions.map(s => {
+    let dates = []; try { dates = JSON.parse(s.dates || '[]'); } catch (e) {}
+    const inscrites = (resas || []).filter(r => Number(r.formation_session_id) === Number(s.id) && r.statut !== 'annule'
+      && (r.statut === 'confirme' || Number(r.acompte_paye) === 1 || Number(r.montant_paye) > 0));
+    const passee = dates.length && dates[0] <= auj;
+    const ouvert = Number(s.ouvert) === 1;
+    const etat = passee ? '<span style="color:var(--taupe-dark);">Passée</span>'
+      : ouvert ? '<span style="color:var(--success);font-weight:600;">🟢 Ouverte</span>' : '<span style="color:var(--taupe-dark);">⚪ Fermée</span>';
+    const noms = inscrites.map(r => `${escA(r.prenom)} ${escA(r.nom || '')}`).join('<br>');
+    return `<tr>
+      <td><strong>${escA(s.formation_nom)}</strong><br><span style="font-size:.75rem;color:var(--taupe-dark);">${Number(s.prix)} € · ${escA(s.heure_debut)}–${escA(s.heure_fin)}</span></td>
+      <td style="font-size:.8rem;">${dates.map(fmtDateFR).join('<br>')}</td>
+      <td style="font-size:.8rem;">${inscrites.length} / ${Number(s.places) || 1}${noms ? '<br>' + noms : ''}</td>
+      <td>${etat}</td>
+      <td style="white-space:nowrap;">${passee ? '' : `<button class="action-btn" onclick="foBasculer(${Number(s.id)}, ${ouvert ? 0 : 1})">${ouvert ? 'Fermer' : 'Ouvrir'}</button>`}
+        <button class="action-btn" onclick="foSupprimer(${Number(s.id)}, ${inscrites.length})" title="Supprimer">🗑</button></td>
+    </tr>`;
+  }).join('');
+}
+async function foBasculer(id, ouvert) {
+  await dbCall('formations_sessions', 'update', { payload: { ouvert }, filters: [{ col: 'id', op: 'eq', value: id }] });
+  loadFormations();
+}
+async function foSupprimer(id, nbInscrites) {
+  if (nbInscrites > 0 && !confirm(`${nbInscrites} stagiaire(s) inscrite(s) sur cette date. Supprimer quand même la date ? (leurs réservations restent dans l'agenda)`)) return;
+  if (!nbInscrites && !confirm('Supprimer cette date de formation ?')) return;
+  await dbCall('formations_sessions', 'delete', { filters: [{ col: 'id', op: 'eq', value: id }] });
+  // Débloque les journées réservées pour cette formation
+  const { data: blocs } = await dbCall('indisponibilites', 'select', {});
+  for (const b of (blocs || []).filter(b => String(b.motif || '').startsWith(`Formation #${id} `))) {
+    await dbCall('indisponibilites', 'delete', { filters: [{ col: 'id', op: 'eq', value: b.id }] });
+  }
+  loadFormations();
 }
 
 // ── FERMETURE AUX NOUVELLES CLIENTES ──

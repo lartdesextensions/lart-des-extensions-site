@@ -2,10 +2,11 @@ const { getDb } = require('./lib/turso');
 const { isAdmin } = require('./lib/auth');
 const { autorisee, CREATE_ATTENTE, MESSAGE_FERME } = require('./lib/carnet');
 const { limiteReservation } = require('./lib/fenetre');
+const formations = require('./lib/formations');
 
 // Tables autorisées et leurs colonnes (anti-injection : rien d'autre n'est accepté)
 const TABLES = {
-  reservations: ['id','prenom','nom','telephone','email','message','prestation_nom','date','heure','duree_min','prix','acompte','statut','acompte_rembourse','acompte_paye','montant_paye','type_paiement','payment_method','payment_id','created_at','groupe_id'],
+  reservations: ['id','prenom','nom','telephone','email','message','prestation_nom','date','heure','duree_min','prix','acompte','statut','acompte_rembourse','acompte_paye','montant_paye','type_paiement','payment_method','payment_id','created_at','groupe_id','formation_session_id'],
   prestations: ['id','nom','prix','duree_min','actif','ordre','categorie','sous_categorie'],
   disponibilites: ['id','date','ferme','heure_debut','heure_fin'],
   indisponibilites: ['id','date','heure_debut','heure_fin','motif'],
@@ -23,7 +24,8 @@ const TABLES = {
   // Liste d'attente (admin uniquement ; l'inscription publique passe par liste-attente.js)
   liste_attente: ['id','prenom','nom','email','telephone','prestation_nom','duree_min','creneaux_init','creneaux_trouves','dates_souhaitees','statut','email_envoye','prevenue_at','created_at'],
   // Nouvelles clientes en attente de réouverture (admin uniquement)
-  attente_nouvelles: ['id','prenom','nom','email','telephone','created_at']
+  attente_nouvelles: ['id','prenom','nom','email','telephone','created_at'],
+  formations_sessions: ['id','formation_nom','prix','dates','heure_debut','heure_fin','places','ouvert','created_at']
 };
 
 const TABLES_AUTO = {
@@ -34,7 +36,8 @@ const TABLES_AUTO = {
   budget_mois: 'CREATE TABLE IF NOT EXISTS budget_mois (mois TEXT PRIMARY KEY, data TEXT NOT NULL)',
   relances_stop: 'CREATE TABLE IF NOT EXISTS relances_stop (cle TEXT PRIMARY KEY, depuis TEXT NOT NULL)',
   liste_attente: require('./lib/creneaux').CREATE_LISTE_ATTENTE,
-  attente_nouvelles: CREATE_ATTENTE
+  attente_nouvelles: CREATE_ATTENTE,
+  formations_sessions: require('./lib/formations').CREATE_SESSIONS
 };
 const tablesPretes = {};
 async function ensureTable(db, table) {
@@ -115,6 +118,18 @@ async function publicRequest(db, body) {
 
   if (action === 'insert' && table === 'reservations') {
     const rows = Array.isArray(payload) ? payload : [payload];
+    // Réservation d'une formation : tout vient de la session ouverte par le
+    // salon (prix, date, horaires) ; pas de limite de planning ni de carnet.
+    if (rows.length === 1 && rows[0] && rows[0].formation_session_id) {
+      const f = await formations.ligneReservation(db, rows[0].formation_session_id);
+      if (f.erreur) return json({ error: f.erreur }, 409);
+      const base = pick(rows[0], ['prenom','nom','email','telephone','message']);
+      const row = { ...base, ...f.ligne, statut: 'en_attente', acompte_paye: 0 };
+      const keys = Object.keys(row);
+      const r = (await db.execute({ sql: `INSERT INTO reservations (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')}) RETURNING *`, args: keys.map(k => row[k]) })).rows[0];
+      const out = pick(r, PUBLIC_RESA_COLS.concat(['prenom']));
+      return json({ data: single ? out : [out] });
+    }
     // Fermeture aux nouvelles clientes : seules les clientes du carnet réservent
     const premiere = rows[0] || {};
     if (!(await autorisee(db, premiere.email, premiere.telephone))) {
@@ -151,6 +166,8 @@ exports.handler = async function (event) {
     const { table, action, filters, order, limit, single, payload, onConflict } = body;
     const cols = checkTable(table);
     const db = getDb();
+    // Formations : table des sessions + colonne formation_session_id
+    if (table === 'formations_sessions' || table === 'reservations') await formations.ensure(db);
 
     if (!isAdmin(event)) return await publicRequest(db, body);
 

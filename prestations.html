@@ -923,6 +923,7 @@ body{font-family:'Poppins',sans-serif;background:var(--cream);color:var(--dark);
           <div style="font-size:1.3rem;font-weight:600;color:var(--taupe);">850 €</div>
         </div>
         <p style="font-size:12px;color:var(--taupe-dark);line-height:1.8;margin-bottom:16px;">2 jours de 9h à 16h. Théorie, conseils marketing & gestion, entraînement sur tête à coiffer, pratique sur modèles, certificat de compétence, suivi illimité, accès fournisseur cheveux russes.</p>
+        <div class="formation-dates" data-formation="Formule Complète"></div>
         <a href="sms:+33780963823?&body=Bonjour%2C%20je%20souhaite%20des%20informations%20sur%20la%20formation%20Formule%20Compl%C3%A8te%20et%20les%20dates%20disponibles." style="display:inline-block;background:var(--dark);color:var(--white);padding:12px 24px;font-size:11px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;text-decoration:none;transition:background 0.2s;" onmouseover="this.style.background='var(--taupe)'" onmouseout="this.style.background='var(--dark)'">Demander un renseignement par SMS</a>
       </div>
       <div style="border:1px solid var(--beige-mid);padding:28px;">
@@ -933,6 +934,7 @@ body{font-family:'Poppins',sans-serif;background:var(--cream);color:var(--dark);
           <div style="font-size:1.3rem;font-weight:600;color:var(--taupe);">450 €</div>
         </div>
         <p style="font-size:12px;color:var(--taupe-dark);line-height:1.8;margin-bottom:16px;">1 journée de 9h à 16h. Théorie, conseils, entraînement sur tête à coiffer, pratique sur 1 modèle, certificat de compétence, suivi illimité, accès fournisseur cheveux russes.</p>
+        <div class="formation-dates" data-formation="Bandes Adhésives"></div>
         <a href="sms:+33780963823?&body=Bonjour%2C%20je%20souhaite%20des%20informations%20sur%20la%20formation%20Bandes%20Adh%C3%A9sives%20et%20les%20dates%20disponibles." style="display:inline-block;background:var(--dark);color:var(--white);padding:12px 24px;font-size:11px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;text-decoration:none;" onmouseover="this.style.background='var(--taupe)'" onmouseout="this.style.background='var(--dark)'">Demander un renseignement par SMS</a>
       </div>
       <div style="border:1px solid var(--beige-mid);padding:28px;">
@@ -944,6 +946,7 @@ body{font-family:'Poppins',sans-serif;background:var(--cream);color:var(--dark);
           <div style="font-size:1.3rem;font-weight:600;color:var(--taupe);">600 €</div>
         </div>
         <p style="font-size:12px;color:var(--taupe-dark);line-height:1.8;margin-bottom:16px;">1 journée de 9h à 16h. Théorie, entraînement aux deux techniques sur tête à coiffer, certificat de compétence, suivi illimité, accès fournisseur cheveux russes.</p>
+        <div class="formation-dates" data-formation="Bandes Adhésives & Weft"></div>
         <a href="sms:+33780963823?&body=Bonjour%2C%20je%20souhaite%20des%20informations%20sur%20la%20formation%20Bandes%20Adh%C3%A9sives%20%26%20Weft%20et%20les%20dates%20disponibles." style="display:inline-block;background:var(--dark);color:var(--white);padding:12px 24px;font-size:11px;font-weight:500;letter-spacing:0.12em;text-transform:uppercase;text-decoration:none;" onmouseover="this.style.background='var(--taupe)'" onmouseout="this.style.background='var(--dark)'">Demander un renseignement par SMS</a>
       </div>
     </div>
@@ -1092,6 +1095,7 @@ function acomptePanier() {
 }
 
 function continuerReservation() {
+  try { sessionStorage.removeItem('rdv_formation'); } catch (e) {}
   const total = cart.reduce((s, i) => s + i.price, 0);
   if (total === 0) return;
   const acompte = acomptePanier();
@@ -1142,6 +1146,48 @@ function showSub2(cat, sub, btn) {
 <script>
 // Logo Scalapay (page des prestations) : visible seulement si Scalapay est actif
 if (window.scalapayConfig) window.scalapayConfig().then(c => { if (c.active) document.querySelectorAll('[data-scalapay-badge]').forEach(e => e.style.display = 'flex'); });
+</script>
+
+<script>
+// ── FORMATIONS : dates ouvertes à la réservation depuis l'admin ──
+(async function () {
+  let sessions = [];
+  try { sessions = (await fetch('/.netlify/functions/formations').then(r => r.json())).sessions || []; } catch (e) { return; }
+  window.__formations = sessions;
+  const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const cle = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const boites = [...document.querySelectorAll('.formation-dates')];
+  const utilisees = new Set();
+  boites.forEach(b => {
+    const liste = sessions.filter(s => cle(s.formation_nom) === cle(b.dataset.formation));
+    liste.forEach(s => utilisees.add(s.id));
+    b.innerHTML = liste.map(carteSession).join('');
+  });
+  // Formation créée avec un autre nom dans l'admin : affichée en fin de liste
+  const autres = sessions.filter(s => !utilisees.has(s.id));
+  if (autres.length && boites.length) {
+    const grille = boites[boites.length - 1].closest('div[style*="display:grid"]');
+    if (grille) grille.insertAdjacentHTML('beforeend', autres.map(s => `<div style="border:1px solid var(--beige-mid);padding:28px;">
+      <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:12px;"><div style="font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:300;">${esc(s.formation_nom)}</div>
+      <div style="font-size:1.3rem;font-weight:600;color:var(--taupe);">${s.prix} €</div></div>${carteSession(s)}</div>`).join(''));
+  }
+  function carteSession(s) {
+    const d = s.dates_libelle.charAt(0).toUpperCase() + s.dates_libelle.slice(1);
+    const complet = s.places_restantes <= 0;
+    return `<div style="border:1px solid var(--beige-mid);background:var(--beige,#F0EBE3);padding:14px 16px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div><div style="font-size:13px;font-weight:600;">📅 ${esc(d)}</div>
+      <div style="font-size:11px;color:var(--taupe-dark);margin-top:3px;">${esc(s.heure_debut)} – ${esc(s.heure_fin)} · ${complet ? 'Complet' : (s.places_restantes === 1 ? '1 place restante' : s.places_restantes + ' places restantes')} · acompte ${s.acompte} € (50 %) · paiement en plusieurs fois possible</div></div>
+      ${complet ? '' : `<button type="button" onclick="reserverFormation(${s.id})" style="background:var(--dark);color:#fff;border:none;padding:12px 18px;font-family:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;">Réserver cette date</button>`}
+    </div>`;
+  }
+})();
+function reserverFormation(id) {
+  const s = (window.__formations || []).find(x => x.id === id);
+  if (!s) return;
+  ['rdv_prestation_nom','rdv_prestation_duree','rdv_panier','rdv_panier_detail','rdv_total','rdv_acompte'].forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} });
+  sessionStorage.setItem('rdv_formation', JSON.stringify(s));
+  location.href = 'reservation.html';
+}
 </script>
 </body>
 </html>

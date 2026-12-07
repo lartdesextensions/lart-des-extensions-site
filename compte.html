@@ -323,6 +323,7 @@ function reprendre(i) {
   const entier = panier.filter(p => /^diagnostic au salon/i.test(p.nom)).reduce((s, p) => s + p.prix, 0);
   const acompte = Math.round(entier + (total - entier) * 0.35);
   const liste = panier.map(p => p.nom + ' (' + p.prix + ' €)').join(' + ');
+  sessionStorage.removeItem('rdv_formation');
   sessionStorage.setItem('rdv_prestation_nom', liste);
   sessionStorage.setItem('rdv_prestation_duree', String(panier.reduce((s, p) => s + (p.duree_min || 0), 0)));
   sessionStorage.setItem('rdv_panier', liste);
