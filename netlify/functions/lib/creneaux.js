@@ -27,6 +27,42 @@ function isDayClosed(weekly, dow, avail) {
   return false;
 }
 
+// Créneaux « sans trou » (même règle sur le site et pour la liste d'attente) :
+//  - un horaire toutes les heures à partir de l'ouverture ;
+//  - + les horaires qui collent à un rendez-vous / une pause (juste après, ou
+//    finissant pile au début du suivant) : mis en avant avec l'étoile ;
+//  - un horaire qui laisserait un trou de moins d'1 h avant ou après un autre
+//    rendez-vous n'est pas proposé ;
+//  - longues prestations (plus de 3h30) : seulement à l'ouverture (en priorité)
+//    ou en finissant pile à la fermeture, ou collées à un rendez-vous.
+const PAS_CRENEAUX = 60, TROU_MIN = 60, LONGUE_PRESTATION = 210;
+function creneauxSansTrou(startMin, endMin, occupations, dureeMin) {
+  const occ = occupations.map(b => ({ s: timeToMin(b.heure), e: timeToMin(b.heure) + (Number(b.duree_min) || 0) }))
+    .filter(o => o.e > o.s);
+  const longue = dureeMin > LONGUE_PRESTATION;
+  const candidats = new Set();
+  if (longue) {
+    candidats.add(startMin);
+    candidats.add(endMin - dureeMin);
+  } else {
+    for (let t = startMin; t + dureeMin <= endMin; t += PAS_CRENEAUX) candidats.add(t);
+  }
+  occ.forEach(o => { candidats.add(o.e); candidats.add(o.s - dureeMin); });
+  const out = [];
+  Array.from(candidats).sort((a, b) => a - b).forEach(s => {
+    const e = s + dureeMin;
+    if (s < startMin || e > endMin) return;
+    if (occ.some(o => s < o.e && e > o.s)) return;
+    const avant = occ.filter(o => o.e <= s).reduce((m, o) => Math.max(m, o.e), -Infinity);
+    const apres = occ.filter(o => o.s >= e).reduce((m, o) => Math.min(m, o.s), Infinity);
+    const trouAvant = s - avant, trouApres = apres - e;
+    if ((trouAvant > 0 && trouAvant < TROU_MIN) || (trouApres > 0 && trouApres < TROU_MIN)) return;
+    const colle = trouAvant === 0 || trouApres === 0;
+    out.push({ min: s, recommended: colle || (longue && s === startMin) });
+  });
+  return out;
+}
+
 function computeDaySlots(dow, weekly, avail, bookings, dureeMin) {
   let startMin = 9 * 60, endMin = 17 * 60;
   const defStart = weekly[`hours_${dow}_start`];
@@ -36,24 +72,8 @@ function computeDaySlots(dow, weekly, avail, bookings, dureeMin) {
   if (avail && avail.heure_debut) startMin = timeToMin(avail.heure_debut);
   if (avail && avail.heure_fin) endMin = timeToMin(avail.heure_fin);
 
-  const slotTimes = new Set();
-  for (let t = startMin; t < endMin; t += 30) slotTimes.add(t);
-  bookings.forEach(b => {
-    const end = timeToMin(b.heure) + b.duree_min;
-    if (end >= startMin && end < endMin) slotTimes.add(end);
-  });
-
-  const libres = [];
-  Array.from(slotTimes).sort((a, b) => a - b).forEach(sStart => {
-    const sEnd = sStart + dureeMin;
-    if (sEnd > endMin) return;
-    const conflict = bookings.some(b => {
-      const bStart = timeToMin(b.heure);
-      return sStart < bStart + b.duree_min && sEnd > bStart;
-    });
-    if (!conflict) libres.push(`${String(Math.floor(sStart / 60)).padStart(2, '0')}:${String(sStart % 60).padStart(2, '0')}`);
-  });
-  return libres;
+  return creneauxSansTrou(startMin, endMin, bookings, Number(dureeMin) || 60)
+    .map(c => `${String(Math.floor(c.min / 60)).padStart(2, '0')}:${String(c.min % 60).padStart(2, '0')}`);
 }
 
 // Date du jour à Paris au format AAAA-MM-JJ (+ décalage en jours)
