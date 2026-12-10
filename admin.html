@@ -2515,6 +2515,30 @@ function getPrestationColor(nom) {
 }
 // Regroupe les lignes du jour par rendez-vous (groupe_id), prestations triées
 // par heure ; les RDV sont triés par heure de début.
+// Répartit des éléments {s, e} (minutes) en colonnes : ceux qui se
+// chevauchent sont mis côte à côte. Renvoie [{col, n}] dans le même ordre.
+function placerEnColonnes(elems) {
+  const res = elems.map(() => ({ col: 0, n: 1 }));
+  const ordre = elems.map((x, i) => i).sort((a, b) => elems[a].s - elems[b].s || elems[b].e - elems[a].e);
+  let paquet = [], finPaquet = -1;
+  const fermer = () => {
+    const finsCol = [];
+    paquet.forEach(i => {
+      let c = finsCol.findIndex(f => f <= elems[i].s);
+      if (c < 0) { c = finsCol.length; finsCol.push(0); }
+      finsCol[c] = elems[i].e; res[i].col = c;
+    });
+    paquet.forEach(i => { res[i].n = finsCol.length; });
+    paquet = []; finPaquet = -1;
+  };
+  ordre.forEach(i => {
+    if (paquet.length && elems[i].s >= finPaquet) fermer();
+    paquet.push(i); finPaquet = Math.max(finPaquet, elems[i].e);
+  });
+  if (paquet.length) fermer();
+  return res;
+}
+
 function grouperRdvAgenda(data) {
   const map = {}, ordre = [];
   (data || []).forEach(r => {
@@ -2593,7 +2617,19 @@ function renderPlanning(data) {
   const fmtHM = m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
   const PV_GRIS = '#D6D3CF';
   const couleur = r => r._pasVenue ? PV_GRIS : getPrestationColor(r.prestation_nom);
-  const blocksHtml = grouperRdvAgenda(data).map(rows => {
+  // RDV / blocages qui se chevauchent : affichés côte à côte (colonnes)
+  const groupesJour = grouperRdvAgenda(data);
+  const elems = groupesJour.map(rows => ({
+    s: timeToMin(rows[0].heure),
+    e: Math.max(...rows.map(r => timeToMin(r.heure) + (r.duree_min || 30)))
+  })).concat(agendaBlocages.map(b => ({ s: timeToMin(b.heure_debut), e: timeToMin(b.heure_fin) })));
+  const colonnes = placerEnColonnes(elems);
+  const posCol = i => {
+    const c = colonnes[i];
+    if (!c || c.n <= 1) return '';
+    return `left:calc(6px + (100% - 12px) * ${c.col} / ${c.n});width:calc((100% - 12px) / ${c.n} - 3px);right:auto;`;
+  };
+  const blocksHtml = groupesJour.map((rows, idxG) => {
     const pv = !!rows[0]._pasVenue;
     const pvTag = pv ? ' <span class="pv-tag">Pas venue</span>' : '';
     const pvCls = pv ? ' planning-pasvenue' : '';
@@ -2606,7 +2642,7 @@ function renderPlanning(data) {
     const prodTxt = prod ? ` · 🛍️ ${fmtProd(prod)}` : '';
     const first = rows[0];
     if (rows.length === 1) {
-      return `<div class="planning-block${pvCls}" style="top:${top}px;height:${height}px;background:${couleur(first)};border-left-color:var(--taupe-dark);" onclick="openModal(rowAt(${regRow(first)}))">
+      return `<div class="planning-block${pvCls}" style="top:${top}px;height:${height}px;${posCol(idxG)}background:${couleur(first)};border-left-color:var(--taupe-dark);" onclick="openModal(rowAt(${regRow(first)}))">
       <div class="planning-block-name">${first.prenom} ${first.nom}${pvTag}</div>
       <div class="planning-block-meta">${first.prestation_nom}</div>
       <div class="planning-block-meta">${first.heure} - ${fmtHM(gEnd)} · ${prod ? fmtProd(total) + prodTxt : first.prix + ' €'}</div>
@@ -2622,15 +2658,15 @@ function renderPlanning(data) {
         ${titre}<div class="planning-block-meta">${r.prestation_nom} · ${r.heure} - ${fmtHM(st + du)} · ${r.prix} €</div>
       </div>`;
     }).join('');
-    return `<div class="planning-block planning-groupe${pvCls}" style="top:${top}px;height:${height}px;border-left-color:var(--taupe-dark);">${segs}</div>`;
+    return `<div class="planning-block planning-groupe${pvCls}" style="top:${top}px;height:${height}px;${posCol(idxG)}border-left-color:var(--taupe-dark);">${segs}</div>`;
   }).join('');
 
-  const blocagesHtml = agendaBlocages.map(b => {
+  const blocagesHtml = agendaBlocages.map((b, iB) => {
     const start = timeToMin(b.heure_debut);
     const end = timeToMin(b.heure_fin);
     const top = (start - minStart) * PX_PER_MIN;
     const height = Math.max((end - start) * PX_PER_MIN, 24);
-    return `<div class="planning-block planning-blocage" style="top:${top}px;height:${height}px;" onclick="showBlocageInfo(rowAt(${regRow(b)}))">
+    return `<div class="planning-block planning-blocage" style="top:${top}px;height:${height}px;${posCol(groupesJour.length + iB)}" onclick="showBlocageInfo(rowAt(${regRow(b)}))">
       <div class="planning-block-name">⛔ ${b.motif || 'Indisponible'}</div>
       <div class="planning-block-meta">${b.heure_debut} - ${b.heure_fin}</div>
     </div>`;
